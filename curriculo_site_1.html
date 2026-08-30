@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daniel Angelus | 3D Interactive Tech Portfolio</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Three.js para renderização 3D WebGL -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    :root {
+      --bg-dark: #04060d;
+      --bg-card: rgba(13, 19, 34, 0.8);
+      --bg-card-hover: rgba(20, 30, 55, 0.95);
+      --border-color: rgba(56, 189, 248, 0.2);
+      --border-active: #38bdf8;
+      --accent-cyan: #38bdf8;
+      --accent-azure: #0078d4;
+      --accent-emerald: #10b981;
+      --accent-purple: #a855f7;
+      --accent-amber: #f59e0b;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'Space Grotesk', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* Canvas 3D de Fundo */
+    #bg-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.65;
+    }
+
+    /* =========================================
+       1. PRELOADER HOLOGRÁFICO (1s)
+    ========================================= */
+    #preloader {
+      position: fixed;
+      inset: 0;
+      background-color: var(--bg-dark);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: opacity 0.5s ease, visibility 0.5s;
+    }
+
+    .loader-3d-box {
+      position: relative;
+      width: 120px;
+      height: 120px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .loader-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 2px dashed rgba(56, 189, 248, 0.4);
+      border-top-color: var(--accent-cyan);
+      border-bottom-color: var(--accent-emerald);
+      animation: spin 3s linear infinite;
+    }
+
+    .loader-letter {
+      font-size: 3.2rem;
+      font-weight: 800;
+      font-family: 'JetBrains Mono', monospace;
+      color: #fff;
+      text-shadow: 0 0 25px var(--accent-cyan);
+    }
+
+    .loader-text {
+      margin-top: 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      letter-spacing: 1.5px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loaded #preloader {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    /* Toast Notification */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid var(--accent-emerald);
+      color: #fff;
+      padding: 12px 18px;
+      border-radius: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+      transform: translateY(100px);
+      opacity: 0;
+      transition: all 0.3s ease;
+      z-index: 10000;
+    }
+
+    #toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    /* =========================================
+       2. LAYOUT & CARDS 3D
+    ========================================= */
+    .app-layout {
+      position: relative;
+      z-index: 1;
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 24px 20px 60px;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.6s ease 0.1s, transform 0.6s ease 0.1s;
+    }
+
+    .loaded .app-layout {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Header HUD */
+    .hud-header {
+      background: var(--bg-card);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 26px;
+      margin-bottom: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 20px;
+    }
+
+    .hud-title h1 {
+      font-size: 2.2rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 4px;
+      background: linear-gradient(90deg, #fff, var(--accent-cyan));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hud-subtitle {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.88rem;
+      color: var(--accent-cyan);
+      margin-bottom: 12px;
+    }
+
+    .badge-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: var(--accent-emerald);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+
+    .hud-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    @media (max-width: 860px) {
+      .hud-actions { align-items: flex-start; width: 100%; }
+    }
+
+    .action-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-hud {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      text-decoration: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+
+    .btn-hud:hover {
+      background: rgba(56, 189, 248, 0.15);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+      transform: translateY(-2px);
+    }
+
+    .btn-download {
+      background: linear-gradient(135deg, var(--accent-azure), #0284c7);
+      border-color: var(--accent-cyan);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    /* Recruiter Filter Bar */
+    .filter-bar {
+      background: rgba(13, 19, 34, 0.6);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 12px 18px;
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .filter-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .filter-btn {
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .filter-btn:hover {
+      border-color: var(--accent-cyan);
+      color: #fff;
+    }
+
+    .filter-btn.active {
+      background: rgba(56, 189, 248, 0.15);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+      font-weight: 700;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.2);
+    }
+
+    /* Cards Grid Responsivo */
+    .cards-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+
+    /* 3D Tilt Card Class */
+    .tilt-card {
+      flex: 1 1 calc(50% - 20px);
+      min-width: 280px;
+      background: var(--bg-card);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 22px;
+      position: relative;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), 
+                  border-color 0.35s ease, 
+                  box-shadow 0.35s ease, 
+                  opacity 0.35s ease,
+                  filter 0.35s ease;
+      transform-style: preserve-3d;
+      will-change: transform;
+      order: 0;
+    }
+
+    @media (max-width: 768px) {
+      .tilt-card {
+        flex: 1 1 100%;
+      }
+    }
+
+    .tilt-card:hover {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5), 0 0 20px rgba(56, 189, 248, 0.15);
+    }
+
+    /* Card Destacado */
+    .tilt-card.highlighted {
+      border-color: var(--accent-emerald) !important;
+      box-shadow: 0 0 30px rgba(16, 185, 129, 0.3) !important;
+      background: rgba(16, 28, 45, 0.95);
+      opacity: 1 !important;
+      filter: grayscale(0%) !important;
+      transform: scale(1.02);
+    }
+
+    /* Cards Esmaecidos no Filtro */
+    .tilt-card.dimmed {
+      opacity: 0.35;
+      filter: grayscale(40%);
+      transform: scale(0.98);
+    }
+
+    .card-category {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      color: var(--accent-cyan);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .card-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 10px;
+    }
+
+    .card-desc {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+      margin-bottom: 14px;
+    }
+
+    .card-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tag {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      padding: 3px 8px;
+      border-radius: 4px;
+      color: #cbd5e1;
+    }
+
+    /* Seções de Trajetória e Formação */
+    .details-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 860px) {
+      .details-grid { grid-template-columns: 1fr; }
+    }
+
+    .panel-box {
+      background: var(--bg-card);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 22px;
+    }
+
+    .panel-head {
+      font-size: 1.05rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 10px;
+    }
+
+    .timeline-item {
+      background: rgba(255, 255, 255, 0.02);
+      border-left: 2px solid var(--accent-cyan);
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      border-radius: 0 8px 8px 0;
+    }
+
+    .timeline-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 2px;
+    }
+
+    .timeline-role { font-weight: 700; font-size: 0.9rem; color: #fff; }
+    .timeline-date { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--accent-cyan); }
+    .timeline-desc { font-size: 0.8rem; color: var(--text-muted); line-height: 1.4; }
+
+    footer {
+      text-align: center;
+      margin-top: 40px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Canvas 3D Three.js -->
+  <canvas id="bg-canvas"></canvas>
+
+  <!-- Preloader Rápido (1s) -->
+  <div id="preloader" onclick="closePreloader()">
+    <div class="loader-3d-box">
+      <div class="loader-ring"></div>
+      <div class="loader-letter">D</div>
+    </div>
+    <div class="loader-text">> Renderizando Currículo...</div>
+    <div style="font-size: 0.65rem; color: #475569; margin-top: 6px; font-family: 'JetBrains Mono', monospace;">Clique para pular ↷</div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast">
+    <span>✓</span> <span id="toastText">Copiado!</span>
+  </div>
+
+  <!-- Conteúdo Principal -->
+  <div class="app-layout">
+
+    <!-- Top HUD Header -->
+    <header class="hud-header">
+      <div class="hud-title">
+        <h1>Daniel Angelus</h1>
+        <div class="hud-subtitle">> Cloud • IAM • Banco de Dados (SQL) • Suporte Técnico</div>
+        <div class="badge-status">
+          <span style="display:inline-block; width:6px; height:6px; background:var(--accent-emerald); border-radius:50%;"></span>
+          DISPONÍVEL PARA CONTRATAÇÃO
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <div class="action-group">
+          <a href="Curriculo_Daniel_Angelus_ATS_Final.pdf" download class="btn-hud btn-download">
+            <span>Baixar Currículo (PDF)</span> 📥
+          </a>
+          <a href="https://linkedin.com/in/daniel-angelus-73b983239" target="_blank" class="btn-hud">
+            <span>LinkedIn</span> ↗
+          </a>
+        </div>
+        <div class="action-group">
+          <button class="btn-hud" onclick="copyContact('danielangelus.contato@gmail.com', 'E-mail copiado!')">
+            <span>danielangelus.contato@gmail.com</span> 📋
+          </button>
+          <button class="btn-hud" onclick="copyContact('35988674527', 'WhatsApp copiado!')">
+            <span>(35) 98867-4527</span> 📋
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Filtro de Vaga para Recrutadores -->
+    <div class="filter-bar" id="filterBarAnchor">
+      <span class="filter-label">🎯 Filtro para Recrutador:</span>
+      <button class="filter-btn active" onclick="applyFilter('all', this)">Mostrar Tudo</button>
+      <button class="filter-btn" onclick="applyFilter('cloud', this)">Cloud Support</button>
+      <button class="filter-btn" onclick="applyFilter('iam', this)">IAM & Segurança</button>
+      <button class="filter-btn" onclick="applyFilter('sql', this)">SQL & Dados</button>
+      <button class="filter-btn" onclick="applyFilter('support', this)">Suporte N1 / N2</button>
+    </div>
+
+    <!-- Cards Interativos -->
+    <div class="cards-grid" id="cardsGrid">
+      
+      <!-- Card 1: Cloud & Azure -->
+      <div class="tilt-card" data-category="cloud">
+        <div class="card-category">
+          <span>Nuvem & Arquitetura</span>
+          <span class="match-badge" style="display:none; color:var(--accent-emerald); font-weight:700;">★ MATCH</span>
+        </div>
+        <div class="card-title">☁️ Microsoft Azure & Cloud</div>
+        <p class="card-desc">
+          Fundamentos de IaaS/PaaS/SaaS, redes virtuais, armazenamento distribuído e governança. <strong>Treinamento AZ-900 concluído</strong> (em preparação contínua).
+        </p>
+        <div class="card-tags">
+          <span class="tag">Azure Portal</span>
+          <span class="tag">VMs & VNets</span>
+          <span class="tag">Cloud Architecture</span>
+          <span class="tag">Pós em Cloud (2027)</span>
+        </div>
+      </div>
+
+      <!-- Card 2: IAM & AD -->
+      <div class="tilt-card" data-category="iam">
+        <div class="card-category">
+          <span>Identidade & Acessos</span>
+          <span class="match-badge" style="display:none; color:var(--accent-emerald); font-weight:700;">★ MATCH</span>
+        </div>
+        <div class="card-title">🛡️ Active Directory & Entra ID</div>
+        <p class="card-desc">
+          Laboratório ativo simulando criação de contas em lote com <strong>PowerShell</strong>, Unidades Organizacionais (OUs), GPOs, menor privilégio e MFA.
+        </p>
+        <div class="card-tags">
+          <span class="tag">Active Directory</span>
+          <span class="tag">PowerShell Scripts</span>
+          <span class="tag">RBAC / MFA</span>
+          <span class="tag">Prep SC-900</span>
+        </div>
+      </div>
+
+      <!-- Card 3: SQL & Database -->
+      <div class="tilt-card" data-category="sql">
+        <div class="card-category">
+          <span>Dados & Modelagem</span>
+          <span class="match-badge" style="display:none; color:var(--accent-emerald); font-weight:700;">★ MATCH</span>
+        </div>
+        <div class="card-title">🗄️ SQL & Bancos de Dados</div>
+        <p class="card-desc">
+          Consultas avançadas (SELECT, JOINs, GROUP BY), modelagem relacional, integridade de dados e suporte a rotinas de ERP.
+        </p>
+        <div class="card-tags">
+          <span class="tag">SQL Queries</span>
+          <span class="tag">DQL / DML / DDL</span>
+          <span class="tag">Modelagem Relacional</span>
+          <span class="tag">Graduação ADS</span>
+        </div>
+      </div>
+
+      <!-- Card 4: Suporte N1 & Operação -->
+      <div class="tilt-card" data-category="support">
+        <div class="card-category">
+          <span>Operação & Suporte</span>
+          <span class="match-badge" style="display:none; color:var(--accent-emerald); font-weight:700;">★ MATCH</span>
+        </div>
+        <div class="card-title">🎧 Suporte Técnico N1/N2</div>
+        <p class="card-desc">
+          Resolução remota de incidentes, triagem ágil, diagnóstico de conectividade Fibra/Rádio, análise de status/acesso a ONUs e roteadores sob SLA.
+        </p>
+        <div class="card-tags">
+          <span class="tag">Troubleshooting</span>
+          <span class="tag">TCP/IP & DNS</span>
+          <span class="tag">Gestão de SLA</span>
+          <span class="tag">Telemetria</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Detalhes de Experiência e Formação -->
+    <div class="details-grid">
+      
+      <!-- Experiência -->
+      <div class="panel-box">
+        <div class="panel-head">
+          <span>💼</span> <span>Experiência Profissional</span>
+        </div>
+
+        <div class="timeline-item">
+          <div class="timeline-header">
+            <span class="timeline-role">Ono Tecnologia</span>
+            <span class="timeline-date">2026 – Presente</span>
+          </div>
+          <div style="font-size:0.75rem; color:var(--accent-emerald); margin-bottom:2px;">Suporte Técnico N1</div>
+          <div class="timeline-desc">Diagnóstico remoto de conectividade, análise de sinal óptico, configuração de roteadores e suporte a telemetria.</div>
+        </div>
+
+        <div class="timeline-item">
+          <div class="timeline-header">
+            <span class="timeline-role">Grupo FoneLight</span>
+            <span class="timeline-date">2025 – 2026</span>
+          </div>
+          <div style="font-size:0.75rem; color:var(--accent-emerald); margin-bottom:2px;">Estágio em Suporte Técnico</div>
+          <div class="timeline-desc">Triagem e resolução de incidentes de acesso, testes de rotas e atendimento sob métricas de SLA.</div>
+        </div>
+
+        <div class="timeline-item">
+          <div class="timeline-header">
+            <span class="timeline-role">Grupo ABC Supermercados</span>
+            <span class="timeline-date">2023 – 2024</span>
+          </div>
+          <div style="font-size:0.75rem; color:var(--accent-purple); margin-bottom:2px;">Operador de Computador / Suporte</div>
+          <div class="timeline-desc">Suporte a sistemas de gestão comercial (ERP), manutenção de primeiro nível em PDVs e periféricos.</div>
+        </div>
+      </div>
+
+      <!-- Formação & Certificações -->
+      <div class="panel-box">
+        <div class="panel-head">
+          <span>🎓</span> <span>Formação & Certificações</span>
+        </div>
+
+        <div class="timeline-item">
+          <div class="timeline-header">
+            <span class="timeline-role">Graduação em ADS</span>
+            <span class="timeline-date">Concluído (2026)</span>
+          </div>
+          <div class="timeline-desc">Grupo Educacional UNIS — Análise e Desenvolvimento de Sistemas (Foco em dados, software e infra).</div>
+        </div>
+
+        <div class="timeline-item">
+          <div class="timeline-header">
+            <span class="timeline-role">2x Especializações - Pós (Gran Faculdade)</span>
+            <span class="timeline-date">Prev. Julho/2027</span>
+          </div>
+          <div class="timeline-desc">1. Arquitetura e Projetos de Cloud Computing | 2. Segurança da Informação (ISO 27001 e Criptografia).</div>
+        </div>
+
+        <div class="timeline-item">
+          <div class="timeline-header">
+            <span class="timeline-role">Trilha Microsoft</span>
+            <span class="timeline-date">Em Preparação</span>
+          </div>
+          <div class="timeline-desc">• <strong>AZ-900:</strong> Curso Concluído | • <strong>SC-900:</strong> Em estudo ativo | • <strong>SC-300:</strong> Planejada.</div>
+        </div>
+      </div>
+
+    </div>
+
+    <footer>
+      Daniel Angelus • Brasil • 2026
+    </footer>
+
+  </div>
+
+  <!-- SCRIPTS -->
+  <script>
+    // 1. Preloader
+    function closePreloader() {
+      document.body.classList.add('loaded');
+    }
+    window.addEventListener('load', () => setTimeout(closePreloader, 1000));
+
+    // 2. Toast
+    function copyContact(val, text) {
+      navigator.clipboard.writeText(val).then(() => {
+        const toast = document.getElementById('toast');
+        document.getElementById('toastText').textContent = text;
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 2000);
+      });
+    }
+
+    // 3. Mecânica Adaptativa: Reordenação SOMENTE em Mobile; Desktop mantém posições fixas com transição suave
+    function applyFilter(category, btn) {
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+
+      const isMobile = window.innerWidth <= 768;
+      const cards = document.querySelectorAll('.tilt-card');
+      let targetCard = null;
+
+      cards.forEach(card => {
+        const cardCat = card.getAttribute('data-category');
+        const badge = card.querySelector('.match-badge');
+
+        if (category === 'all') {
+          card.style.order = '0';
+          card.classList.remove('dimmed', 'highlighted');
+          if (badge) badge.style.display = 'none';
+        } else if (cardCat === category) {
+          // Reordena SOMENTE em dispositivos móveis
+          card.style.order = isMobile ? '-1' : '0';
+          card.classList.remove('dimmed');
+          card.classList.add('highlighted');
+          if (badge) badge.style.display = 'inline-block';
+          targetCard = card;
+        } else {
+          // Reordena SOMENTE em dispositivos móveis
+          card.style.order = isMobile ? '1' : '0';
+          card.classList.add('dimmed');
+          card.classList.remove('highlighted');
+          if (badge) badge.style.display = 'none';
+        }
+      });
+
+      // Em dispositivos móveis, faz o scroll suave até o card destacado
+      if (targetCard && isMobile) {
+        setTimeout(() => {
+          targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 120);
+      }
+    }
+
+    // 4. Efeito 3D Tilt nos Cards (Desktop)
+    if (window.matchMedia("(min-width: 769px)").matches) {
+      document.querySelectorAll('.tilt-card').forEach(card => {
+        card.addEventListener('mousemove', (e) => {
+          // Desativa o tilt se o card estiver esmaecido por filtro
+          if (card.classList.contains('dimmed')) return;
+
+          const rect = card.getBoundingClientRect();
+          const x = e.clientX - rect.left - rect.width / 2;
+          const y = e.clientY - rect.top - rect.height / 2;
+          const rotX = -(y / (rect.height / 2)) * 8;
+          const rotY = (x / (rect.width / 2)) * 8;
+          card.style.transform = `perspective(1000px) rotateX(${rotX}deg) rotateY(${rotY}deg) scale3d(1.02, 1.02, 1.02)`;
+        });
+
+        card.addEventListener('mouseleave', () => {
+          if (card.classList.contains('highlighted')) {
+            card.style.transform = 'scale(1.02)';
+          } else if (card.classList.contains('dimmed')) {
+            card.style.transform = 'scale(0.98)';
+          } else {
+            card.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)';
+          }
+        });
+      });
+    }
+
+    // 5. Renderização 3D Three.js
+    const canvas = document.getElementById('bg-canvas');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.z = 40;
+
+    const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+    const geometry = new THREE.IcosahedronGeometry(22, 2);
+    const wireframeGeo = new THREE.WireframeGeometry(geometry);
+    const lineMaterial = new THREE.LineBasicMaterial({
+      color: 0x0ea5e9,
+      transparent: true,
+      opacity: 0.25
+    });
+    const sphereLines = new THREE.LineSegments(wireframeGeo, lineMaterial);
+    scene.add(sphereLines);
+
+    const particlesGeo = new THREE.BufferGeometry();
+    const count = 300;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count * 3; i++) {
+      positions[i] = (Math.random() - 0.5) * 100;
+    }
+    particlesGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const particlesMat = new THREE.PointsMaterial({
+      size: 1.2,
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.6
+    });
+    const particleMesh = new THREE.Points(particlesGeo, particlesMat);
+    scene.add(particleMesh);
+
+    let mouseX = 0, mouseY = 0;
+    window.addEventListener('mousemove', (e) => {
+      mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+      mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      sphereLines.rotation.y += 0.002;
+      sphereLines.rotation.x += 0.001;
+      particleMesh.rotation.y -= 0.001;
+
+      sphereLines.rotation.y += (mouseX * 0.4 - sphereLines.rotation.y) * 0.05;
+      sphereLines.rotation.x += (mouseY * 0.4 - sphereLines.rotation.x) * 0.05;
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
